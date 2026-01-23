@@ -36,19 +36,21 @@ export function Layout() {
   }, [apiBase]);
 
   const login = async ({ email, password }) => {
-    setAuthError(null);
+  setAuthError(null);
+  try {
+    const response = await axios.post(
+      `${apiBase}/users/auth/cookie/login`,
+      { email, password },
+      { withCredentials: true }
+    );
 
-    try {
-      const response = await axios.post(
-        `${apiBase}/users/auth/cookie/login`,
-        { email, password },
-        // if user have token in the cookies, it will attach token with http request.
-        { withCredentials: true }
-      );
-
-      setUser(response.data.user);
-      return true;
-    } catch (error) {
+    setUser(response.data.user);
+    
+    // แทนที่จะใช้ navigate (SPA) ให้ใช้การ reload หรือ redirect แบบดั้งเดิม
+    // เพื่อให้ browser แนบ cookie ใหม่ไปกับทุุก request ที่กำลังจะเกิดขึ้น
+    window.location.href = "/cart"; 
+    return true;
+  } catch (error) {
       const message = error.response.data.message || error.response.data.error || error.message;
 
       setAuthError(message || "Login failed");

@@ -1,6 +1,5 @@
 import { useState } from "react"; // เพิ่ม useState
-import { Link, useNavigate } from "react-router-dom";
-import { useCart } from "../hooks/useCart";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";import { useCart } from "../hooks/useCart";
 import SubNavbar from "../components/SubNavbar";
 import SubFooter from "../components/SubFooter";
 import Footer from "../components/Footer";
@@ -9,14 +8,14 @@ const Cart = () => {
   const navigate = useNavigate();
   // เพิ่ม state สำหรับจัดการ loading ขณะอัปเดตรายชิ้น
   const [isUpdating, setIsUpdating] = useState(false);
-  
+  const { authLoading: globalAuthLoading } = useOutletContext();
   const { 
     cartItems, 
     updateQuantity, 
     removeItem, 
     clearCart, 
     subtotal, 
-    loading, 
+    loading: cartLoading,
     isLoggedIn 
   } = useCart();
 
@@ -73,14 +72,14 @@ const Cart = () => {
     }
   };
 
-  if (loading) {
+  if (globalAuthLoading || cartLoading) {
     return (
       <>
         <SubNavbar />
         <main className="max-w-7xl mx-auto px-4 py-12 min-h-[60vh] flex items-center justify-center">
           <div className="flex flex-col items-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#447F98]"></div>
-            <p className="mt-4 text-gray-500">Loading your cart...</p>
+            <p className="mt-4 text-gray-500">Checking authentication and loading cart...</p>
           </div>
         </main>
         <Footer />

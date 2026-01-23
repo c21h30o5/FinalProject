@@ -41,8 +41,8 @@ const Checkout = () => {
     subtotal,
     clearCart,
     isLoggedIn,
-    userId,      // ✅ รับค่า userId จาก Context
-    userName,    // ✅ รับค่า userName จาก Context (ที่เราแก้ใน CartProvider เมื่อสักครู่)
+    userId,
+    userName,
     loading: authLoading,
   } = useCart();
 

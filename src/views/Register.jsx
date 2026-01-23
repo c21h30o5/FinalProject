@@ -123,7 +123,7 @@ const Register = () => {
         // const url = apiBase.endsWith("/users/register")
         //   ? `${apiBase}/users`
         //   : `${apiBase}/users/register`;
-        const response = await axios.post(url, formData);
+        const response = await axios.post(url, formData, { withCredentials: true });
 
         if (
           response.data.success ||
@@ -148,7 +148,7 @@ const Register = () => {
         const response = await axios.post(loginUrl, {
           email: formData.email,
           password: formData.password,
-        });
+        }, { withCredentials: true });
 
         if (!response.data.error) {
           const targetUser = response.data.user || response.data.data;

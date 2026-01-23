@@ -6,6 +6,8 @@ const API_URL = import.meta.env.VITE_API_URL;
 
 const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState([]);
+  const [cartLoading, setCartLoading] = useState(false);
+
   const [authState, setAuthState] = useState({
     isLoggedIn: false,
     userId: null,
@@ -14,48 +16,13 @@ const CartProvider = ({ children }) => {
   });
 
   const isCheckingAuthRef = useRef(false);
-  const isLoggedInRef = useRef(false);
+  const isFetchingCartRef = useRef(false); // ✅ เพิ่มมาให้เหมือน checkAuth
 
   // -------------------------
-  // Fetch Cart
-  // -------------------------
-  const fetchCartFromServer = useCallback(async () => {
-    if (!isLoggedInRef.current) {
-      setCartItems([]);
-      return;
-    }
-
-    try {
-      const res = await axios.get(`${API_URL}/carts`, {
-        withCredentials: true,
-      });
-
-      if (res.data?.data?.products) {
-        const formattedItems = res.data.data.products
-          .filter((item) => item.productId)
-          .map((item) => ({
-            ...item.productId,
-            quantity: item.quantity,
-            _id: item.productId._id,
-          }));
-
-        setCartItems(formattedItems);
-      }
-    } catch (err) {
-      if (err.response?.status === 401) {
-        setCartItems([]);
-      } else {
-        console.error("Fetch cart error:", err);
-      }
-    }
-  }, []);
-
-  // -------------------------
-  // Check Auth (ยิงครั้งเดียว)
+  // Check Auth (REFERENCE)
   // -------------------------
   const checkAuth = useCallback(async () => {
     if (isCheckingAuthRef.current) return;
-
     isCheckingAuthRef.current = true;
 
     try {
@@ -66,117 +33,180 @@ const CartProvider = ({ children }) => {
 
       const { _id, name } = res.data.user;
 
-      isLoggedInRef.current = true;
-
       setAuthState({
         isLoggedIn: true,
         userId: _id,
         userName: name,
         loading: false,
       });
-
-      await fetchCartFromServer();
     } catch {
-      isLoggedInRef.current = false;
       setAuthState({
         isLoggedIn: false,
         userId: null,
         userName: "",
         loading: false,
       });
-      setCartItems([]);
+      setCartItems([]); // auth พัง → cart ต้อง reset
     } finally {
       isCheckingAuthRef.current = false;
     }
-  }, [fetchCartFromServer]);
+  }, []);
 
   // -------------------------
-  // Run once on app load
+  // Fetch Cart (FOLLOW REFERENCE)
+  // -------------------------
+  const fetchCartFromServer = useCallback(async () => {
+    if (authState.loading || !authState.isLoggedIn) return;
+    if (isFetchingCartRef.current) return;
+    isFetchingCartRef.current = true;
+
+    setCartLoading(true);
+    try {
+      const res = await axios.get(`${API_URL}/carts`, {
+        withCredentials: true,
+      });
+
+      const products = res.data?.data?.products || [];
+
+      const formatted = products
+        .filter(item => item.productId)
+        .map(item => {
+          const p = item.productId;
+          return {
+            _id: p._id,
+            name: p.name,
+            price: p.price,
+            image: p.image || p.images?.[0] || "",
+            quantity: item.quantity,
+          };
+        });
+
+      setCartItems(formatted);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        console.warn("Cart 401 – keep auth state");
+        setCartItems([]); // cart พัง → reset
+      } else {
+        console.error("Fetch cart error:", err);
+      }
+    } finally {
+      setCartLoading(false);
+      isFetchingCartRef.current = false;
+    }
+  }, [authState.loading, authState.isLoggedIn]);
+
+  // -------------------------
+  // Effects
   // -------------------------
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
-  // -------------------------
-  // Cart Actions
-  // -------------------------
-  const addToCart = async (product) => {
-    if (!authState.isLoggedIn) {
-      alert("Please login to add items to cart");
-      return;
+  useEffect(() => {
+    if (!authState.loading && authState.isLoggedIn) {
+      fetchCartFromServer();
     }
+  }, [authState.loading, authState.isLoggedIn, fetchCartFromServer]);
 
+  // -------------------------
+// Cart Actions
+// -------------------------
+const addToCart = async (product) => {
+  if (!authState.isLoggedIn) return;
+
+  try {
     const productId = product._id || product.id;
     const quantity = product.quantity || 1;
 
-    try {
-      await axios.post(
-        `${API_URL}/carts`,
-        { productId, quantity },
-        { withCredentials: true }
-      );
-      await fetchCartFromServer();
-    } catch (err) {
-      console.error("Add to cart error:", err);
+    await axios.post(
+      `${API_URL}/carts`,
+      { productId, quantity },
+      { withCredentials: true }
+    );
+
+    fetchCartFromServer();
+  } catch (err) {
+    if (err.response?.status === 401) {
+      console.warn("addToCart unauthorized – ignore logout");
+      return;
     }
-  };
+    console.error(err);
+  }
+};
 
-  const updateQuantity = async (id, quantity) => {
-    if (!authState.isLoggedIn || quantity < 1) return;
+const updateQuantity = async (id, quantity) => {
+  if (!authState.isLoggedIn || quantity < 1) return;
 
-    try {
-      await axios.put(
-        `${API_URL}/carts/${id}`,
-        { quantity },
-        { withCredentials: true }
-      );
-      await fetchCartFromServer();
-    } catch (err) {
-      console.error("Update quantity error:", err);
+  try {
+    await axios.put(
+      `${API_URL}/carts/${id}`,
+      { quantity },
+      { withCredentials: true }
+    );
+
+    fetchCartFromServer();
+  } catch (err) {
+    if (err.response?.status === 401) {
+      console.warn("updateQuantity unauthorized – ignore logout");
+      return;
     }
-  };
+    console.error(err);
+  }
+};
 
-  const removeItem = async (id) => {
-    if (!authState.isLoggedIn) return;
+const removeItem = async (id) => {
+  if (!authState.isLoggedIn) return;
 
-    try {
-      await axios.delete(`${API_URL}/carts/${id}`, {
-        withCredentials: true,
-      });
-      await fetchCartFromServer();
-    } catch (err) {
-      console.error("Remove item error:", err);
+  try {
+    await axios.delete(`${API_URL}/carts/${id}`, {
+      withCredentials: true,
+    });
+
+    fetchCartFromServer();
+  } catch (err) {
+    if (err.response?.status === 401) {
+      console.warn("removeItem unauthorized – ignore logout");
+      return;
     }
-  };
+    console.error(err);
+  }
+};
 
-  const clearCart = async () => {
-    setCartItems([]);
-    if (!authState.isLoggedIn) return;
+const clearCart = async () => {
+  if (!authState.isLoggedIn) return;
 
-    try {
-      await axios.delete(`${API_URL}/carts`, {
-        withCredentials: true,
-      });
-    } catch (err) {
-      console.warn("Clear cart error:", err);
+  try {
+    await axios.delete(`${API_URL}/carts`, {
+      withCredentials: true,
+    });
+
+    fetchCartFromServer();
+  } catch (err) {
+    if (err.response?.status === 401) {
+      console.warn("clearCart unauthorized – ignore logout");
+      return;
     }
-  };
+    console.error(err);
+  }
+};
 
-  const subtotal = cartItems.reduce(
-    (sum, item) =>
-      sum + Number(item.price || 0) * Number(item.quantity || 0),
-    0
-  );
+const subtotal = cartItems.reduce(
+  (sum, item) => sum + item.price * item.quantity,
+  0
+);
+const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
   return (
     <CartContext.Provider
       value={{
         cartItems,
+        cartLoading,
         addToCart,
         updateQuantity,
         removeItem,
         clearCart,
         subtotal,
+        cartCount,
         userId: authState.userId,
         userName: authState.userName,
         isLoggedIn: authState.isLoggedIn,
