@@ -137,20 +137,32 @@ const addToCart = async (product) => {
 const updateQuantity = async (id, quantity) => {
   if (!authState.isLoggedIn || quantity < 1) return;
 
+  // 1. เก็บข้อมูลเดิมไว้ก่อน (Backup) เผื่อกรณี API พัง
+  const previousItems = [...cartItems];
+
+  // 2. [Optimistic Update] อัปเดต State ทันทีเพื่อให้ UI ขยับเลขทันที
+  setCartItems(current =>
+    current.map(item =>
+      item._id === id ? { ...item, quantity: quantity } : item
+    )
+  );
+
   try {
     await axios.put(
       `${API_URL}/carts/${id}`,
       { quantity },
       { withCredentials: true }
     );
-
-    fetchCartFromServer();
+    
+    // ไม่ต้องสั่ง fetchCartFromServer() ซ้ำ เพราะเราอัปเดต State ไปแล้ว
+    // ประหยัด Network ไปอีก 1 Request!
   } catch (err) {
-    if (err.response?.status === 401) {
-      console.warn("updateQuantity unauthorized – ignore logout");
-      return;
-    }
-    console.error(err);
+    // 4. [Rollback] ถ้า API พัง (เช่น เน็ตหลุด) ให้ดึงข้อมูลเดิมกลับมา
+    console.error("Update failed, rolling back...", err);
+    setCartItems(previousItems);
+    
+    // แจ้งเตือนผู้ใช้เล็กน้อย
+    alert("ไม่สามารถอัปเดตจำนวนสินค้าได้ กรุณาลองใหม่");
   }
 };
 

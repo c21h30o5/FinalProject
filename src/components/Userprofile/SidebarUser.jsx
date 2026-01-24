@@ -14,6 +14,7 @@ import { BsCreditCard } from "react-icons/bs";
 import { CiSettings } from "react-icons/ci";
 import Profile from "./Profile.jsx";
 import MyOrders from "./MyOrders.jsx";
+import UserAddress from "./UserAddress.jsx";
 import { useOutletContext } from "react-router-dom";
 
 const SidebarUser = () => {
@@ -101,7 +102,8 @@ const SidebarUser = () => {
         return <Profile />;
       case "My Orders":
         return <MyOrders />;
-
+      case "Address": // 💚 เพิ่มเคสสำหรับหน้า Address
+        return <UserAddress />;
       default:
         return <Profile />;
     }

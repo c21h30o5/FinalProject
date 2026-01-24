@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react"; // เพิ่ม useEffect
 import { useCart } from "../hooks/useCart";
 import SubNavbar from "../components/SubNavbar";
 import SubFooter from "../components/SubFooter";
@@ -47,6 +47,7 @@ const Checkout = () => {
   } = useCart();
 
   const navigate = useNavigate();
+  
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -62,6 +63,41 @@ const Checkout = () => {
 
   const [shippingMethod, setShippingMethod] = useState("standard");
   const [loading, setLoading] = useState(false);
+
+  // 💚 1. ส่วนที่แก้ไข: ดึงข้อมูลที่อยู่จาก Database มาใส่ในฟอร์ม
+  useEffect(() => {
+    const fetchSavedAddress = async () => {
+      // ดึงข้อมูลเฉพาะตอนที่ Logged In และโหลด Auth เสร็จแล้ว
+      if (!isLoggedIn || authLoading) return;
+
+      try {
+        const response = await axios.get(`${API_URL}/users/address/me`, {
+          withCredentials: true,
+        });
+
+        if (response.data.success && response.data.data) {
+          const saved = response.data.data;
+          
+          // Map ข้อมูลจาก Backend (saved) เข้าสู่โครงสร้าง formData (Frontend)
+          setFormData((prev) => ({
+            ...prev,
+            firstName: saved.firstName || "",
+            lastName: saved.lastName || "",
+            streetAddress: saved.streetAddress || "",
+            city: saved.townCity || "", // ระวัง: Backend ใช้ townCity
+            postalCode: saved.postcodeZip || "", // ระวัง: Backend ใช้ postcodeZip
+            phone: saved.phone || "",
+            email: saved.emailAddress || "",
+          }));
+        }
+      } catch (error) {
+        console.error("Error fetching saved address:", error);
+      }
+    };
+
+    fetchSavedAddress();
+  }, [isLoggedIn, authLoading]);
+
   const shippingCost = shippingMethod === "express" ? 1500 : 0;
   const finalTotal = (subtotal || 0) + shippingCost;
 
@@ -73,7 +109,6 @@ const Checkout = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // ✅ Validation เบื้องต้น
     if (!isLoggedIn) {
       alert("กรุณาเข้าสู่ระบบก่อนทำการสั่งซื้อสินค้า");
       navigate("/login", { state: { from: "/checkout" } });
@@ -125,16 +160,27 @@ const Checkout = () => {
     setLoading(true);
 
     try {
-      const response = await axios.post(`${API_URL}/orders`, orderData, {
-        withCredentials: true,
-      });
+  // 1. ส่ง Order ไปสร้างตามปกติ
+  const response = await axios.post(`${API_URL}/orders`, orderData, { withCredentials: true });
 
-      if (response.status === 200 || response.status === 201) {
-        if (clearCart) await clearCart();
-        alert("สั่งซื้อสำเร็จ!");
-        navigate("/"); // ใช้ navigate แทน window.location เพื่อความสมูท
-      }
-    } catch (error) {
+  if (response.status === 201 || response.status === 200) {
+    
+    // 💚 2. (Optional) อัปเดตที่อยู่ลง Profile ของ User ไปด้วยเลยเพื่อความสะดวกครั้งหน้า
+    await axios.put(`${API_URL}/users/address/me`, {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        streetAddress: formData.streetAddress, // ค่านี้จะไปเก็บใน User.address.streetAddress
+        townCity: formData.city,               // แมพให้ตรงกับ UserSchema
+        postcodeZip: formData.postalCode,
+        phone: formData.phone,
+        emailAddress: formData.email
+    }, { withCredentials: true });
+
+    if (clearCart) await clearCart();
+    alert("สั่งซื้อสำเร็จ และบันทึกที่อยู่ใหม่เรียบร้อย!");
+    navigate("/userprofile"); // หรือไปหน้าขอบคุณ
+  }
+} catch (error) {
       const errorMessage =
         error.response?.data?.message || "ข้อมูลไม่ครบถ้วน หรือระบบมีปัญหา";
       alert("เกิดข้อผิดพลาด: " + errorMessage);

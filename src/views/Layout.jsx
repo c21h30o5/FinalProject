@@ -15,25 +15,28 @@ export function Layout() {
   const [authError, setAuthError] = useState(null);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      setAuthLoading(true);
+  let isMounted = true; // ป้องกันการเซต state หลัง component unmount
+  
+  const checkAuth = async () => {
+    try {
+      const response = await axios.get(`${apiBase}/users/auth/cookie/me`, {
+        withCredentials: true,
+      });
+      if (isMounted) setUser(response.data.user);
+    } catch (error) {
+      console.log(error)
+      if (isMounted) setUser(null);
+    } finally {
+      if (isMounted) setAuthLoading(false);
+    }
+  };
 
-      try {
-        const response = await axios.get(`${apiBase}/users/auth/cookie/me`, {
-          withCredentials: true,
-        });
-
-        setUser(response.data.user);
-      } catch (error) {
-        console.log(error);
-        setUser(null);
-      } finally {
-        setAuthLoading(false);
-      }
-    };
-
+  if (authLoading) { // รันเฉพาะตอนที่ยังโหลดไม่เสร็จ
     checkAuth();
-  }, [apiBase]);
+  }
+
+  return () => { isMounted = false; };
+}, [apiBase, authLoading]);
 
   const login = async ({ email, password }) => {
   setAuthError(null);
